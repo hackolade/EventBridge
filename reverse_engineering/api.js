@@ -8,8 +8,6 @@ const {
 	DescribeSchemaCommand,
 	ListSchemaVersionsCommand,
 } = require('@aws-sdk/client-schemas');
-const fs = require('fs');
-const https = require('https');
 const { hckFetchAwsSdkHttpHandler } = require('@hackolade/fetch');
 const commonHelper = require('./helpers/commonHelper');
 const dataHelper = require('./helpers/dataHelper');
@@ -22,20 +20,8 @@ const { SCHEMAS_CLIENT_API_VERSION } = require('../shared/constants');
 let schemasInstance = null;
 
 module.exports = {
-	connect: async (connectionInfo, logger, cb) => {
+	connect: (connectionInfo, logger, cb) => {
 		const { accessKeyId, secretAccessKey, region, sessionToken, queryRequestTimeout } = connectionInfo;
-		const sslOptions = await getSslOptions(connectionInfo);
-		const httpOptions = sslOptions.ssl
-			? {
-					httpOptions: {
-						agent: new https.Agent({
-							rejectUnauthorized: true,
-							...sslOptions,
-						}),
-					},
-					...sslOptions,
-				}
-			: {};
 		schemasInstance = new SchemasClient({
 			credentials: {
 				accessKeyId,
@@ -389,45 +375,4 @@ const listSchemas = async (schemasInstance, registryName) => {
 		nextToken = NextToken;
 	}
 	return schemas;
-};
-
-const readCertificateFile = path => {
-	if (!path) {
-		return Promise.resolve('');
-	}
-
-	return new Promise(resolve => {
-		fs.readFile(path, 'utf8', (err, data) => {
-			if (err) {
-				resolve('');
-			}
-			resolve(data);
-		});
-	});
-};
-
-const getSslOptions = async connectionInfo => {
-	switch (connectionInfo.sslType) {
-		case 'Server validation': {
-			const certAuthority = await readCertificateFile(connectionInfo.certAuthorityPath);
-			return {
-				ssl: true,
-				ca: [certAuthority],
-			};
-		}
-		case 'Server and client validation': {
-			const certAuthority = await readCertificateFile(connectionInfo.certAuthorityPath);
-			const key = await readCertificateFile(connectionInfo.clientPrivateKey);
-			const cert = await readCertificateFile(connectionInfo.clientCert);
-			return {
-				ssl: true,
-				ca: [certAuthority],
-				key: [key],
-				cert: [cert],
-				passphrase: connectionInfo.clientKeyPassword,
-			};
-		}
-		default:
-			return { ssl: false };
-	}
 };
